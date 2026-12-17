@@ -176,6 +176,11 @@ val ClipboardQuickClipsEnabled = SettingsKey(
     true
 )
 
+val ClipboardQuickClipsFullTextOnly = SettingsKey(
+    booleanPreferencesKey("clipboard_quick_clips_full_text_only"),
+    false
+)
+
 val ClipboardSkipDeleteConfirmation = SettingsKey(
     booleanPreferencesKey("clipboard_skip_delete_confirmation"),
     false
@@ -1452,6 +1457,12 @@ val ClipboardHistoryAction = Action(
                 title = R.string.action_clipboard_manager_settings_show_quick_clips,
                 setting = ClipboardQuickClipsEnabled
             ),
+
+            userSettingToggleDataStore(
+                title = R.string.action_clipboard_manager_settings_quick_clips_full_text,
+                subtitle = R.string.action_clipboard_manager_settings_quick_clips_full_text_subtitle,
+                setting = ClipboardQuickClipsFullTextOnly
+            ).copy(visibilityCheck = { useDataStoreValue(ClipboardQuickClipsEnabled) }),
 
             UserSetting(
                 name = R.string.action_clipboard_manager_settings_compact_paste,

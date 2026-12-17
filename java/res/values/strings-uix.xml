@@ -102,6 +102,8 @@
     <string name="action_clipboard_manager_settings_skip_delete_confirmation">Skip confirmation when deleting unpinned clips</string>
 
     <string name="action_clipboard_manager_settings_show_quick_clips">Show recently copied text in suggestion bar</string>
+    <string name="action_clipboard_manager_settings_quick_clips_full_text">Always paste the full copied text</string>
+    <string name="action_clipboard_manager_settings_quick_clips_full_text_subtitle">Skip the separate email, link and code buttons</string>
 
     <!-- For keyboard modes action -->
     <string name="action_keyboard_modes_title">Keyboard Modes</string>

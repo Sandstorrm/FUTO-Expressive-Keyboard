@@ -63,6 +63,7 @@ import org.futo.inputmethod.accessibility.AccessibilityUtils
 import org.futo.inputmethod.latin.R
 import org.futo.inputmethod.latin.common.Constants
 import org.futo.inputmethod.latin.uix.actions.clipboard.ClipboardQuickClipsEnabled
+import org.futo.inputmethod.latin.uix.actions.clipboard.ClipboardQuickClipsFullTextOnly
 import org.futo.inputmethod.latin.uix.settings.useDataStoreValue
 import org.futo.inputmethod.latin.uix.theme.Typography
 
@@ -472,7 +473,7 @@ object QuickClip {
         val texts = mutableListOf<QuickClipItem>()
         val currTexts = mutableSetOf<String>()
 
-        val regexesToUse = if(isSensitive) {
+        val regexesToUse = if(isSensitive || context.getSetting(ClipboardQuickClipsFullTextOnly)) {
             sensitiveRegexes
         } else {
             regexes
