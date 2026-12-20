@@ -19,7 +19,7 @@ def getVersionCode = { ->
 
     // Ultimate Keyboard's own release counter. Raise it with every release
     // (or set VERSION_CODE), so an update always counts as newer.
-    return 1
+    return 2
 }
 
 def getVersionName = { ->
@@ -30,7 +30,7 @@ def getVersionName = { ->
 
     // Ultimate Keyboard's own version (FUTO's git tags are not ours).
     // Change it with every release, or set VERSION_NAME.
-    return "1.0.0"
+    return "1.0.1"
 }
 
 def getBranch = { ->
