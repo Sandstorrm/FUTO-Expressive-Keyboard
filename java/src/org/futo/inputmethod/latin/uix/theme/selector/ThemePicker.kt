@@ -596,19 +596,22 @@ fun ThemePicker(
 
                 item(span = { GridItemSpan(maxCurrentLineSpan) }) {
                     CompositionLocalProvider(LocalLayoutDirection provides originalDirection) {
+                      // A lazy grid item stacks its children, so they need a Column to sit one under another
+                      Column(Modifier.fillMaxWidth()) {
                         // Custom and built-in theme files decide their own key look
-                        val hasKeyToggles = ZipThemes.ThemeFileName.fromSetting(currentTheme) == null
-                        if(hasKeyToggles || inSettingsApp) {
+                        val showExpressiveKeys = themeFollowsExpressiveKeys(currentTheme)
+                        val showKeyBorders = themeFollowsKeyBorders(currentTheme)
+                        if(showExpressiveKeys || showKeyBorders || inSettingsApp) {
                             ScreenTitle(stringResource(R.string.theme_settings_customize))
                         }
-                        if(hasKeyToggles) {
+                        if(showExpressiveKeys || showKeyBorders) {
                             SettingsGroup {
-                                SettingToggleDataStore(
+                                if(showExpressiveKeys) SettingToggleDataStore(
                                     title = stringResource(R.string.theme_settings_expressive_keys),
                                     subtitle = stringResource(R.string.theme_settings_expressive_keys_subtitle),
                                     setting = ExpressiveKeysSetting
                                 )
-                                SettingToggleDataStore(
+                                if(showKeyBorders) SettingToggleDataStore(
                                     title = stringResource(R.string.theme_settings_key_borders),
                                     setting = KeyBordersSetting
                                 )
@@ -647,12 +650,25 @@ fun ThemePicker(
                                 )
                             }
                         }
+                      }
                     }
                 }
             }
         }
     }
 }
+
+@Composable
+private fun currentThemeKey(): String = useDataStore(THEME_KEY.key, "").value.trimEnd('_')
+
+// Theme files and every design preset draw their own keys, so "Expressive keys" only matters for the
+// other built-in themes. "Key borders" also applies to the Expressive design, which reads it itself.
+private fun themeFollowsExpressiveKeys(theme: String): Boolean =
+    ZipThemes.ThemeFileName.fromSetting(theme) == null && ExpressiveDesigns.none { it.key == theme }
+
+private fun themeFollowsKeyBorders(theme: String): Boolean =
+    ZipThemes.ThemeFileName.fromSetting(theme) == null &&
+        (ExpressiveDesigns.none { it.key == theme } || theme == ExpressiveDesign.key)
 
 /** Not shown as a page of its own: it makes the theme options show up in settings search. */
 val ThemeCustomizeMenu = UserSettingsMenu(
@@ -699,11 +715,11 @@ val ThemeCustomizeMenu = UserSettingsMenu(
             title = R.string.theme_settings_expressive_keys,
             subtitle = R.string.theme_settings_expressive_keys_subtitle,
             setting = ExpressiveKeysSetting
-        ),
+        ).copy(visibilityCheck = { themeFollowsExpressiveKeys(currentThemeKey()) }),
         userSettingToggleDataStore(
             title = R.string.theme_settings_key_borders,
             setting = KeyBordersSetting
-        ),
+        ).copy(visibilityCheck = { themeFollowsKeyBorders(currentThemeKey()) }),
         // On the Animations page
         UserSetting(name = R.string.panel_animation_setting) { PanelAnimationDropDown() },
         UserSetting(name = R.string.panel_animation_speed_setting) { PanelAnimationSpeedSlider() },
