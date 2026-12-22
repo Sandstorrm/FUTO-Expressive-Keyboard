@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.graphics.shapes.Morph
 import androidx.graphics.shapes.RoundedPolygon
 import androidx.graphics.shapes.toPath
 import org.futo.inputmethod.latin.R
@@ -87,6 +88,53 @@ fun buildShapePath(shape: ExpressiveShape, cx: Float, cy: Float, radius: Float, 
     m.setScale(radius * 2f, radius * 2f)
     m.postTranslate(cx - radius, cy - radius)
     unitPath(shape).transform(m, out)
+    return out
+}
+
+/** Shapes the mic button cycles through while it is recording, in order. */
+private val voiceMorphShapes = listOf(
+    ExpressiveShape.Cookie12,
+    ExpressiveShape.Flower,
+    ExpressiveShape.Clover4,
+)
+
+/** Number of shapes in one full loop of [buildVoiceMorphPath]. */
+val VoiceMorphLoopLength: Float get() = voiceMorphShapes.size.toFloat()
+
+/** Morphs from each of [voiceMorphShapes] to the next one, wrapping around. Built on first use. */
+private val voiceMorphs: List<Morph> by lazy {
+    val polygons = voiceMorphShapes.map { it.polygon().normalized() }
+    polygons.indices.map { Morph(polygons[it], polygons[(it + 1) % polygons.size]) }
+}
+
+private val voiceMorphTemp = ThreadLocal.withInitial { Path() }
+
+/**
+ * One frame of the recording animation. [step] runs from 0 to [VoiceMorphLoopLength]: each whole
+ * number is one shape, which is held for a moment before morphing into the next.
+ */
+fun buildVoiceMorphPath(step: Float, cx: Float, cy: Float, radius: Float, out: Path = Path()): Path {
+    val n = voiceMorphShapes.size
+    val wrapped = ((step % n) + n) % n
+    val index = wrapped.toInt().coerceIn(0, n - 1)
+    val frac = wrapped - index
+
+    // Hold the shape for the first part of its slot, then ease into the next one
+    val linear = ((frac - 0.30f) / 0.70f).coerceIn(0f, 1f)
+    val t = linear * linear * (3f - 2f * linear)
+
+    val unit = voiceMorphTemp.get()!!
+    runCatching { voiceMorphs[index].toPath(t, unit) }
+        .onFailure {
+            unit.reset()
+            unit.addOval(0f, 0f, 1f, 1f, Path.Direction.CW)
+        }
+
+    val m = shapeMatrix.get()!!
+    m.setScale(radius * 2f, radius * 2f)
+    m.postTranslate(cx - radius, cy - radius)
+    out.reset()
+    unit.transform(m, out)
     return out
 }
 

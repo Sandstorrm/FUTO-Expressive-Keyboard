@@ -374,6 +374,12 @@ val USE_SYSTEM_VOICE_INPUT = SettingsKey(
     default = false
 )
 
+/** Mic button records right away with no panel: tap again to insert the text. */
+val INLINE_VOICE_INPUT = SettingsKey(
+    key = booleanPreferencesKey("inlineVoiceInput"),
+    default = false
+)
+
 val SYSTEM_VOICE_INPUT_PACKAGE = SettingsKey(
     key = stringPreferencesKey("systemVoiceInputPackage"),
     default = ""

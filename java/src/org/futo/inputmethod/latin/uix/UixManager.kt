@@ -681,6 +681,10 @@ class UixManager(private val latinIME: LatinIME) {
         else
             ActionRegistry.getActionOverride(latinIME, rawAction)
 
+        if (action == org.futo.inputmethod.latin.uix.actions.VoiceInputAction && tryInlineVoiceInput(action)) {
+            return
+        }
+
         if (action.windowImpl != null) {
             enterActionWindowView(action)
         } else if (action.simplePressImpl != null) {
@@ -688,6 +692,33 @@ class UixManager(private val latinIME: LatinIME) {
         } else {
             throw IllegalStateException("An action must have either a window implementation or a simple press implementation")
         }
+    }
+
+    /**
+     * Inline voice input (setting): the mic button records without opening the voice panel, and
+     * a second press inserts the text. Returns false if the regular panel should be used.
+     */
+    private fun tryInlineVoiceInput(action: Action): Boolean {
+        if (!latinIME.getSetting(INLINE_VOICE_INPUT)) return false
+
+        if (persistentStates[action] == null) {
+            persistentStates[action] = action.persistentState?.let { it(keyboardManagerForAction) }
+        }
+        val state = persistentStates[action] as? org.futo.inputmethod.latin.uix.actions.VoiceInputPersistentState
+            ?: return false
+
+        val locales = keyboardManagerForAction.getActiveLocales()
+        val model = ResourceHelper.tryFindingVoiceInputModelForLocale(
+            latinIME, locales.firstOrNull() ?: java.util.Locale.ROOT
+        )
+
+        return org.futo.inputmethod.latin.uix.actions.InlineVoiceInput.press(
+            manager = keyboardManagerForAction,
+            state = state,
+            model = model,
+            locales = locales,
+            openPanel = { enterActionWindowView(action) }
+        )
     }
 
     /// public function to skip action override for voice input
@@ -821,6 +852,9 @@ class UixManager(private val latinIME: LatinIME) {
 
     private fun enterActionWindowView(action: Action) {
         assert(action.windowImpl != null)
+
+        // A panel and an inline recording would fight over the microphone
+        org.futo.inputmethod.latin.uix.actions.InlineVoiceInput.cancel()
 
         currWindowAction.value = action
 
@@ -1803,6 +1837,7 @@ class UixManager(private val latinIME: LatinIME) {
     }
 
     fun onInputFinishing() {
+        org.futo.inputmethod.latin.uix.actions.InlineVoiceInput.cancel()
         closeActionWindow()
         languageSwitcherDialog?.dismiss()
         isShowingActionEditor.value = false
@@ -1856,6 +1891,7 @@ class UixManager(private val latinIME: LatinIME) {
                 cm?.removePrimaryClipChangedListener(clipboardListener)
             }
         }
+        org.futo.inputmethod.latin.uix.actions.InlineVoiceInput.cancel()
         closeActionWindow()
         persistentStates.values.filterNotNull().forEach {
             it.close()

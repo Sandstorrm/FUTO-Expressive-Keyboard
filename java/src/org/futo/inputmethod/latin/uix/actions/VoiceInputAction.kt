@@ -113,6 +113,52 @@ class VoiceInputPersistentState(val manager: KeyboardManagerForAction) : Persist
     }
 }
 
+/** Recognizer settings from the user's preferences, plus whether to play start/cancel sounds. */
+internal fun loadRecognizerSettings(
+    context: android.content.Context,
+    state: VoiceInputPersistentState,
+    model: ModelLoader,
+    locales: List<Locale>
+): Pair<RecognizerViewSettings, Boolean> {
+    val enableSound = context.getSetting(ENABLE_SOUND)
+    val disallowSymbols = context.getSetting(DISALLOW_SYMBOLS)
+    val useBluetoothAudio = context.getSetting(PREFER_BLUETOOTH)
+    val requestAudioFocus = context.getSetting(AUDIO_FOCUS)
+    val canExpandSpace = context.getSetting(CAN_EXPAND_SPACE)
+    val useVAD = context.getSetting(USE_VAD_AUTOSTOP)
+    val usePersonalDict = context.getSetting(USE_PERSONAL_DICT)
+    val animateBubble = context.getSetting(ANIMATE_BUBBLE)
+
+    val languageSpecificModels = mutableMapOf<Language, ModelLoader>()
+    val allowedLanguages = locales.mapNotNull { getLanguageFromWhisperString(it.language) }.toSet()
+    val glossary = if(usePersonalDict) {
+        state.userDictionaryObserver.getWords(locales).filter { it.shortcut.isNullOrEmpty() }.map { it.word }
+    } else {
+        emptyList()
+    }
+
+    return RecognizerViewSettings(
+        shouldShowInlinePartialResult = false,
+        shouldShowVerboseFeedback = false,
+        shouldAnimateBubble = animateBubble,
+        modelRunConfiguration = MultiModelRunConfiguration(
+            primaryModel = model,
+            languageSpecificModels = languageSpecificModels
+        ),
+        decodingConfiguration = DecodingConfiguration(
+            glossary = glossary,
+            languages = allowedLanguages,
+            suppressSymbols = disallowSymbols
+        ),
+        recordingConfiguration = RecordingSettings(
+            preferBluetoothMic = useBluetoothAudio,
+            requestAudioFocus = requestAudioFocus,
+            canExpandSpace = canExpandSpace,
+            useVADAutoStop = useVAD
+        )
+    ) to enableSound
+}
+
 private class VoiceInputActionWindow(
     val manager: KeyboardManagerForAction, val state: VoiceInputPersistentState,
     val model: ModelLoader, val locales: List<Locale>
@@ -121,47 +167,9 @@ private class VoiceInputActionWindow(
 
     private var shouldPlaySounds: Boolean = false
     private fun loadSettings(): RecognizerViewSettings {
-        val enableSound = context.getSetting(ENABLE_SOUND)
-        val verboseFeedback = false//context.getSetting(VERBOSE_PROGRESS)
-        val disallowSymbols = context.getSetting(DISALLOW_SYMBOLS)
-        val useBluetoothAudio = context.getSetting(PREFER_BLUETOOTH)
-        val requestAudioFocus = context.getSetting(AUDIO_FOCUS)
-        val canExpandSpace = context.getSetting(CAN_EXPAND_SPACE)
-        val useVAD = context.getSetting(USE_VAD_AUTOSTOP)
-        val usePersonalDict = context.getSetting(USE_PERSONAL_DICT)
-        val animateBubble = context.getSetting(ANIMATE_BUBBLE)
-
-        val primaryModel = model
-        val languageSpecificModels = mutableMapOf<Language, ModelLoader>()
-        val allowedLanguages = locales.mapNotNull { getLanguageFromWhisperString(it.language) }.toSet()
-        val glossary = if(usePersonalDict) {
-            state.userDictionaryObserver.getWords(locales).filter { it.shortcut.isNullOrEmpty() }.map { it.word }
-        } else {
-            emptyList()
-        }
-
-        shouldPlaySounds = enableSound
-
-        return RecognizerViewSettings(
-            shouldShowInlinePartialResult = false,
-            shouldShowVerboseFeedback = verboseFeedback,
-            shouldAnimateBubble = animateBubble,
-            modelRunConfiguration = MultiModelRunConfiguration(
-                primaryModel = primaryModel,
-                languageSpecificModels = languageSpecificModels
-            ),
-            decodingConfiguration = DecodingConfiguration(
-                glossary = glossary,
-                languages = allowedLanguages,
-                suppressSymbols = disallowSymbols
-            ),
-            recordingConfiguration = RecordingSettings(
-                preferBluetoothMic = useBluetoothAudio,
-                requestAudioFocus = requestAudioFocus,
-                canExpandSpace = canExpandSpace,
-                useVADAutoStop = useVAD
-            )
-        )
+        val (settings, sounds) = loadRecognizerSettings(context, state, model, locales)
+        shouldPlaySounds = sounds
+        return settings
     }
 
     private var recognizerView: MutableState<RecognizerView?> = mutableStateOf(null)

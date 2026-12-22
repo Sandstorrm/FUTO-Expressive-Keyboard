@@ -9,7 +9,12 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
@@ -65,6 +70,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -152,6 +158,8 @@ import org.futo.inputmethod.latin.SuggestionBlacklist
 import org.futo.inputmethod.latin.common.Constants
 import org.futo.inputmethod.latin.suggestions.SuggestionStripViewListener
 import org.futo.inputmethod.latin.uix.actions.FavoriteActions
+import org.futo.inputmethod.latin.uix.actions.InlineVoiceInput
+import org.futo.inputmethod.latin.uix.actions.VoiceInputAction
 import org.futo.inputmethod.latin.uix.actions.MoreActionsAction
 import org.futo.inputmethod.latin.uix.actions.PinnedActions
 import org.futo.inputmethod.latin.uix.actions.actionIcon
@@ -167,7 +175,9 @@ import org.futo.inputmethod.latin.uix.theme.SkinMaterial
 import org.futo.inputmethod.latin.uix.theme.ThemeOption
 import org.futo.inputmethod.latin.uix.theme.Typography
 import org.futo.inputmethod.latin.uix.theme.UixThemeWrapper
+import org.futo.inputmethod.latin.uix.theme.VoiceMorphLoopLength
 import org.futo.inputmethod.latin.uix.theme.accentShapeOrNull
+import org.futo.inputmethod.latin.uix.theme.buildVoiceMorphPath
 import org.futo.inputmethod.latin.uix.theme.buildShapePath
 import org.futo.inputmethod.latin.uix.theme.emojiNeedsCompat
 import org.futo.inputmethod.latin.uix.theme.presets.DefaultDarkScheme
@@ -1014,10 +1024,37 @@ private fun HeaderActionButtonSurface(
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
     contentDescription: String? = null,
+    /** While not Idle the button is drawn as a morphing shape (inline voice input). */
+    voicePhase: InlineVoiceInput.Phase = InlineVoiceInput.Phase.Idle,
     content: @Composable BoxScope.(fgColor: Color) -> Unit
 ) {
     val scheme = LocalKeyboardScheme.current
     val expressive = isExpressiveHeader()
+    val morphing = voicePhase != InlineVoiceInput.Phase.Idle
+    val voiceProcessing = voicePhase == InlineVoiceInput.Phase.Processing
+    val voiceTransition = rememberInfiniteTransition(label = "voiceMorph")
+    val voiceStep = if (morphing && !voiceProcessing) {
+        voiceTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = VoiceMorphLoopLength,
+            animationSpec = infiniteRepeatable(
+                tween((VoiceMorphLoopLength * 1000).toInt(), easing = LinearEasing),
+                RepeatMode.Restart
+            ),
+            label = "voiceMorphStep"
+        )
+    } else null
+    val voiceSpin = if (morphing && !voiceProcessing) {
+        voiceTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                tween(12000, easing = LinearEasing),
+                RepeatMode.Restart
+            ),
+            label = "voiceMorphSpin"
+        )
+    } else null
     val skinButton = scheme.extended.advancedThemeOptions.keySkin?.headerButton
     val accentShape = accentShapeOrNull()
     val animSpeed = headerAnimSpeed()
@@ -1026,7 +1063,7 @@ private fun HeaderActionButtonSurface(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
 
-    if (expressive && skinButton != null) {
+    if (expressive && skinButton != null && !morphing) {
         val pressScale by animateFloatAsState(
             if (pressed) 0.90f else 1f,
             spring(dampingRatio = 0.6f, stiffness = 700f * animSpeed),
@@ -1069,8 +1106,10 @@ private fun HeaderActionButtonSurface(
         return
     }
 
-    val bgCol = if (accentShape != null) scheme.primaryContainer else scheme.keyboardContainer
-    val fgCol = if (accentShape != null) scheme.onPrimaryContainer else scheme.onKeyboardContainer
+    val bgCol = if (morphing) scheme.primary
+        else if (accentShape != null) scheme.primaryContainer else scheme.keyboardContainer
+    val fgCol = if (morphing) scheme.onPrimary
+        else if (accentShape != null) scheme.onPrimaryContainer else scheme.onKeyboardContainer
     val radiusPx = with(LocalDensity.current) { (sizeDp / 2f).toPx() }
     val pressScale by animateFloatAsState(
         if (pressed) 0.86f else 1f,
@@ -1089,7 +1128,14 @@ private fun HeaderActionButtonSurface(
             .fillMaxHeight()
             .rotate(rotationDeg)
             .drawBehind {
-                if (accentShape != null) {
+                if (voiceProcessing) {
+                    // Decoding: the loading indicator drawn in the content provides the background
+                } else if (morphing) {
+                    // Recording: slowly morph between a few expressive shapes
+                    val r = radiusPx * 1.1f * pressScale
+                    val path = buildVoiceMorphPath(voiceStep?.value ?: 0f, center.x, center.y, r).asComposePath()
+                    rotate((voiceSpin?.value ?: 0f) + pressTurn, center) { drawPath(path, bgCol) }
+                } else if (accentShape != null) {
                     val path = buildShapePath(accentShape, center.x, center.y, radiusPx * pressScale).asComposePath()
                     rotate(pressTurn, center) { drawPath(path, bgCol) }
                 } else {
@@ -1110,6 +1156,13 @@ private fun HeaderActionButtonSurface(
             ),
         contentAlignment = Center
     ) {
+        if (voiceProcessing) {
+            // The Material 3 Expressive loading spinner, so it reads as "working" and not "listening"
+            LoadingIndicator(
+                modifier = Modifier.size(sizeDp + 6.dp),
+                color = bgCol
+            )
+        }
         content(fgCol)
     }
 }
@@ -1117,12 +1170,23 @@ private fun HeaderActionButtonSurface(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ActionItemSmall(action: Action, onSelect: (Action) -> Unit, onLongSelect: (Action) -> Unit) {
+    // Inline voice input shows its state on the mic button itself
+    val voicePhase = if (action == VoiceInputAction) InlineVoiceInput.phase.value else InlineVoiceInput.Phase.Idle
     HeaderActionButtonSurface(
         sizeDp = 32.dp,
         widthDp = 42.dp,
-        onClick = { onSelect(action) },
-        onLongClick = action.altPressImpl?.let { { onLongSelect(action) } },
-        contentDescription = stringResource(action.name)
+        onClick = {
+            // A running recording swallows key events, so talk to it directly
+            if (voicePhase != InlineVoiceInput.Phase.Idle) InlineVoiceInput.tapWhileActive()
+            else onSelect(action)
+        },
+        onLongClick = if (voicePhase != InlineVoiceInput.Phase.Idle) {
+            { InlineVoiceInput.cancel() }
+        } else {
+            action.altPressImpl?.let { { onLongSelect(action) } }
+        },
+        contentDescription = stringResource(action.name),
+        voicePhase = voicePhase
     ) { fgCol ->
         Icon(
             painter = painterResource(id = actionIcon(action)),
